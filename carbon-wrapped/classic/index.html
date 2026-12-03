@@ -164,6 +164,16 @@ footer,footer.foot{padding-bottom:104px!important}
 /* keep slide content clear of the floating CTA */
 .slide{padding-bottom:128px!important}
 @media(max-width:600px){.slide{padding-bottom:112px!important}}
+
+.ufield{position:relative;flex:1;display:flex}
+.ufield input{flex:1;position:relative;background:transparent!important;z-index:1}
+.ufield{background:#fff;border-radius:inherit}
+.ghost i{font-style:normal}
+.ghost{position:absolute;inset:0;display:flex;align-items:center;padding:0 16px;font-size:18px;white-space:pre;overflow:hidden;color:#8d8d8d;z-index:2;pointer-events:none}
+.ghost .gr{pointer-events:auto;cursor:pointer}
+.ghost .gt{visibility:hidden}
+.ghost .gr:empty{pointer-events:none}
+.uhint{min-height:20px;margin-top:8px;font-size:14px;opacity:.85}
 </style>
 <!-- Google Analytics -->
 <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}var __cwEmb=false;try{__cwEmb=window.top!==window.self||/[?&]embed=1/.test(location.search)}catch(e){__cwEmb=true}if(!__cwEmb){var __s=document.createElement('script');__s.async=true;__s.src='https://www.googletagmanager.com/gtag/js?id=G-3TG1TV1LBF';document.head.appendChild(__s);gtag('js',new Date());gtag('config','G-3TG1TV1LBF',/[?&]ga_debug=1/.test(location.search)?{debug_mode:true}:{});}</script>
@@ -183,8 +193,9 @@ footer,footer.foot{padding-bottom:104px!important}
     <p class="p">Enter your GitHub username to see your own 2026 in Carbon: what you shipped, what you reviewed and reported, and who you built it with.</p>
     <form class="signin" id="form" autocomplete="on">
       <label for="u">GitHub username or name</label>
-      <div class="field"><span aria-hidden="true">@</span><input id="u" name="username" autocomplete="off" autocapitalize="off" aria-autocomplete="inline" spellcheck="false" placeholder="e.g. tay1orjones" required></div>
+      <div class="field"><span aria-hidden="true">@</span><div class="ufield"><input id="u" name="username" autocomplete="off" autocapitalize="off" aria-autocomplete="inline" aria-describedby="uhint" spellcheck="false" placeholder="e.g. tay1orjones" required><div class="ghost" aria-hidden="true"><i class="gt"></i><i class="gr"></i></div></div></div>
       <div class="btns"><button class="pri" type="submit">See My Year Wrapped</button></div>
+      <div class="uhint" id="uhint" aria-live="polite"></div>
       <div class="msg" id="msg" role="status" aria-live="polite"></div>
     </form>
     <p class="note">No password needed. Everything here is public: merged pull requests across six Carbon repos up to 2 Dec 2026 (co-authored ones count too), plus reviews and issues read live from GitHub.</p>
@@ -237,18 +248,21 @@ if (!location.search && (!location.hash || location.hash === '#start')) { try { 
 requestAnimationFrame(() => document.documentElement.classList.add('snap'));
 
 // ---------- sign-in ----------
-// inline autofill: complete the login or name as you type (no dropdown)
-{ const act = p => (p.y26.prs || 0) * 2 + (p.y25.prs || 0) + ((p.eco && p.eco.total) || 0);
+// autofill as ghost text: the suggestion is shown in grey and only used if you accept it (Tab or →)
+{ const act = p => (p.y26.prs || 0) * 2 + (p.y25.prs || 0) + ((p.eco && Object.values(p.eco).reduce((a, b) => a + b, 0)) || 0);
+  const BOTLIKE = /\[bot\]|bot$|^bot|dependabot|renovate|kodiak|github-actions|automation|copilot|claude|semantic-release|gitranks|allcontributors/i;
   const C = []; P.slice().sort((a, b) => act(b) - act(a)).forEach(p => { if (AVS[p.name]) C.push(AVS[p.name]); if (p.name) C.push(p.name); (p.logins || []).forEach(l => C.push(l)); });
-  const seen = new Set(); const CAND = C.filter(c => { const k = c.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
-  const u = $('#u');
-  u.addEventListener('input', e => {
-    if (e.inputType && !e.inputType.startsWith('insert')) return;   // don't fight backspace/delete
-    const v = u.value; if (!v || u.selectionStart !== v.length) return;
-    const hit = CAND.find(c => c.length > v.length && c.toLowerCase().startsWith(v.toLowerCase())); if (!hit) return;
-    u.value = v + hit.slice(v.length); u.setSelectionRange(v.length, hit.length, 'forward');
-  });
-  u.addEventListener('keydown', e => { if ((e.key === 'Tab' || e.key === 'ArrowRight') && u.selectionStart < u.selectionEnd && u.selectionEnd === u.value.length) { if (e.key === 'Tab') e.preventDefault(); u.setSelectionRange(u.value.length, u.value.length); } });
+  const seen = new Set(); const CAND = C.filter(c => { const k = c.toLowerCase(); if (!c || BOTLIKE.test(c) || seen.has(k)) return false; seen.add(k); return true; });
+  const u = $('#u'), gt = document.querySelector('.ghost .gt'), gr = document.querySelector('.ghost .gr'), hint = $('#uhint');
+  let sug = '';
+  const show = () => { const v = u.value; sug = '';
+    if (v.length >= 2 && u.selectionStart === v.length) { const hit = CAND.find(c => c.length > v.length && c.toLowerCase().startsWith(v.toLowerCase())); if (hit) sug = hit; }
+    gt.textContent = sug ? v : ''; gr.textContent = sug ? sug.slice(v.length) : '';
+    hint.textContent = sug ? (matchMedia('(pointer: coarse)').matches ? `Tap the grey text to use “${sug}”` : `Press Tab to use “${sug}”`) : ''; };
+  const accept = () => { if (!sug) return false; u.value = sug; sug = ''; show(); return true; };
+  u.addEventListener('input', show); u.addEventListener('click', show); u.addEventListener('blur', () => { gt.textContent = gr.textContent = ''; hint.textContent = ''; sug = ''; }); u.addEventListener('focus', show);
+  u.addEventListener('keydown', e => { if ((e.key === 'Tab' && !e.shiftKey) || (e.key === 'ArrowRight' && u.selectionStart === u.value.length)) { if (accept()) e.preventDefault(); } else if (e.key === 'Escape') { sug = ''; gt.textContent = gr.textContent = ''; hint.textContent = ''; } });
+  document.querySelector('.ghost').addEventListener('mousedown', e => { e.preventDefault(); accept(); });
 }
 let liveOK = true;
 async function gh(path) {
@@ -320,14 +334,15 @@ async function live(login) {
   if (!rev.ok || !iss.ok) return null;
   return {reviews: rev.data.total_count, issues: iss.data.total_count, opened: opened.ok ? opened.data.total_count : null};
 }
+let __look = 0;
 $('#form').addEventListener('submit', async e => {
   e.preventDefault();
-  const v = $('#u').value; if (!v.trim()) return;
+  const v = $('#u').value; if (!v.trim()) return; const my = ++__look; const stale = () => my !== __look;
   $('#msg').textContent = 'Looking you up…'; try { gtag('event', 'wrapped_lookup'); } catch (e) {}
-  const r = await resolve(v); const {id, login, profile} = r;
+  const r = await resolve(v); if (stale()) return; const {id, login, profile} = r;
   if (id == null && login && !r.missing && !r.offline && !r.limited) {
     $('#msg').textContent = 'Looking at your reviews and issues…';
-    const ok = await renderLive(login, profile);
+    const ok = await renderLive(login, profile); if (stale()) return;
     if (ok === true) { $('#msg').textContent = ''; try { history.replaceState(null, '', location.pathname + '?u=' + encodeURIComponent(login) + '#me'); } catch (e) {} $('#me').firstElementChild.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'}); return; }
     if (ok === 'limited') r.limited = true;
   }
@@ -343,7 +358,7 @@ $('#form').addEventListener('submit', async e => {
   renderMe(P[id], login, profile);
   try { history.replaceState(null, '', location.pathname + '?u=' + encodeURIComponent(login || P[id].name) + '#me'); } catch (e) {}
   $('#me').firstElementChild.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
-  const L = await live(login);
+  const L = await live(login); if (stale()) return;
   const el = $('#liveSlot');
   if (!el) return;
   if (L && !L.limited) el.innerHTML = `<div class="tiles"><div class="tile"><div class="v">${fmt(L.reviews)}</div><div class="l">PRs you reviewed for others</div></div><div class="tile"><div class="v">${fmt(L.issues)}</div><div class="l">issues you opened</div></div>${L.opened != null ? `<div class="tile"><div class="v">${fmt(L.opened)}</div><div class="l">PRs you opened</div></div>` : ''}</div><p class="note">Live from GitHub search for @${esc(login)}, 2026.</p>`;
@@ -420,7 +435,7 @@ function renderMe(p, login, profile) {
 }
 
 // ---------- Wrapped for reviewers, designers and issue reporters (live from GitHub) ----------
-async function renderLive(login, profile) {
+async function renderLive(login, profile) { const __my = __look;
   const Y = 'created:2026-01-01..2026-12-31';
   const q = (s, n) => gh(`/search/issues?q=${encodeURIComponent(s)}&per_page=${n}&sort=created&order=desc`);
   const [rev, iss, com] = await Promise.all([
@@ -460,7 +475,7 @@ async function renderLive(login, profile) {
     <div><b>${inCarbon}</b><span>issues in carbon</span></div><div><b>${kit}</b><span>in the design kit</span></div><div><b>${Object.keys(repos).length}</b><span>repos</span></div></div>
     <p style="margin:24px 0 0;font-size:15px">${persona}</p></div><p class="note">Live from GitHub for @${esc(login)}, 2026. Design work outside GitHub, in Figma or in meetings, isn’t counted here, but it counted.</p>`,
     `<div class="ctas"><button class="pri" type="button" id="copy">Copy My Summary</button><button class="sec" type="button" id="again">Look Up Someone Else</button><a class="sec btn" href="#start">Replay Carbon’s 2026</a></div><p class="msg" id="copied" role="status"></p>`]);
-  $('#me').innerHTML = S.map(([c, lab, main, side]) => `<section class="slide ${c}"><div class="lab">${lab}</div><div class="main">${main}</div><div class="side">${side || ''}</div></section>`).join('');
+  if (__my !== __look) return false; $('#me').innerHTML = S.map(([c, lab, main, side]) => `<section class="slide ${c}"><div class="lab">${lab}</div><div class="main">${main}</div><div class="side">${side || ''}</div></section>`).join('');
   $('#copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(summary); $('#copied').textContent = 'Copied.'; } catch (e) { $('#copied').textContent = summary; } });
   $('#again').addEventListener('click', () => { $('#u').value = ''; $('#signin').scrollIntoView(); $('#u').focus({preventScroll: true}); });
   countUp($('#me'));
